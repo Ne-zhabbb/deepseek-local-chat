@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepSeek — локальный чат</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github-dark.min.css">
+<link rel="stylesheet" href="/static/style.css">
+<script>
+  try {
+    const savedTheme = localStorage.getItem('ds-theme');
+    if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  } catch (err) { /* localStorage может быть недоступен */ }
+</script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <button id="new-chat" class="btn-primary" title="Новый чат (Alt+N)">+ Новый чат</button>
+    </div>
+    <div class="sidebar-search">
+      <input id="chat-search" type="search" placeholder="Поиск по чатам и сообщениям" autocomplete="off"
+             title="Фокус на поиске (Ctrl+K)">
+    </div>
+    <div class="sidebar-filters">
+      <select id="chat-view" class="select select-sm" title="Активные или архив">
+        <option value="active">Активные</option>
+        <option value="archive">Архив</option>
+      </select>
+      <select id="folder-filter" class="select select-sm" title="Фильтр по папке">
+        <option value="">Все папки</option>
+      </select>
+    </div>
+    <nav id="chat-list" class="chat-list"></nav>
+    <div class="sidebar-bottom">
+      <button id="open-prompts" class="btn-ghost">📚 Библиотека промтов</button>
+      <button id="open-settings" class="btn-ghost">⚙ Настройки и баланс</button>
+      <button id="export-all" class="btn-ghost" title="Скачать ZIP: чаты, картинки, промты, расходы">⤓ Экспорт всех данных</button>
+      <div class="usage-mini" id="usage-mini">Расход: —</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button id="toggle-sidebar" class="icon-btn" title="Панель чатов">☰</button>
+      <select id="model-select" class="select" title="Модель"></select>
+      <button id="toggle-thinking" class="chip" title="Рассуждение перед ответом">DeepThink</button>
+      <select id="effort-select" class="select select-sm" title="Глубина рассуждений">
+        <option value="low">low</option>
+        <option value="high" selected>high</option>
+        <option value="max">max</option>
+      </select>
+      <button id="toggle-search" class="chip" title="Веб-поиск силами DeepSeek">Поиск</button>
+      <button id="toggle-read-url" class="chip" title="Читать ссылки из сообщения">Читать ссылки</button>
+      <div class="spacer"></div>
+      <span id="peak-badge" class="badge hidden"></span>
+      <button id="open-chat-settings" class="icon-btn" title="Параметры чата">⚙</button>
+      <button id="export-chat" class="icon-btn" title="Экспорт чата в Markdown (Ctrl+Shift+E)">⤓</button>
+    </header>
+
+    <div id="messages" class="messages">
+      <div class="empty-state" id="empty-state">
+        <div class="empty-logo">🐋</div>
+        <h1>Локальный DeepSeek</h1>
+        <p>Чаты хранятся в файле <code>data/app.db</code> на этом компьютере.<br>
+           Ключ API — в файле <code>.env</code>, в браузер он не попадает.</p>
+        <p class="muted">Начните с сообщения или выберите готовый промт в библиотеке.</p>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div id="prompt-hint" class="prompt-hint hidden"></div>
+      <div class="composer" id="composer">
+        <div id="attachment-previews" class="attachment-previews hidden"></div>
+        <div class="composer-row">
+          <button id="attach-btn" class="attach-btn" type="button"
+                  title="Прикрепить картинку (PNG, JPEG, GIF, WebP)">📎</button>
+          <input id="attachment-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+                 multiple hidden>
+          <textarea id="input" rows="1" placeholder="Напишите сообщение…" autocomplete="off"></textarea>
+          <button id="send" class="send-btn" title="Отправить (Enter)">➤</button>
+          <button id="stop" class="stop-btn hidden" title="Остановить">■ Стоп</button>
+        </div>
+      </div>
+      <div class="composer-foot">
+        <span id="status-line" class="status-line"></span>
+        <span class="hint" id="composer-hint">Enter — отправить, Shift+Enter — новая строка</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Панель промтов -->
+  <aside id="prompts-panel" class="panel hidden">
+    <div class="panel-head">
+      <h2>Промты</h2>
+      <button class="icon-btn" data-close="prompts-panel">✕</button>
+    </div>
+    <div class="panel-tools">
+      <input id="prompt-search" type="search" placeholder="Поиск по названию, тегам, тексту">
+      <button id="new-prompt" class="btn-primary btn-sm">+ Создать</button>
+    </div>
+    <div id="prompt-list" class="prompt-list"></div>
+    <p class="panel-note">Файлы лежат в папке <code>prompts\</code>. Добавили .md — нажмите «Обновить».</p>
+    <div class="panel-foot">
+      <button id="reload-prompts" class="btn-ghost">⟳ Обновить</button>
+    </div>
+  </aside>
+
+  <!-- Редактор промта -->
+  <div id="prompt-editor" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="prompt-editor-title">Новый промт</h2>
+        <button class="icon-btn" data-close="prompt-editor">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>Название<input id="pf-title" type="text" placeholder="Ревью кода"></label>
+        <div class="row2">
+          <label>Папка<input id="pf-folder" type="text" placeholder="code"></label>
+          <label>Файл<input id="pf-file" type="text" placeholder="review.md"></label>
+        </div>
+        <label>Описание<input id="pf-description" type="text" placeholder="Коротко, для чего этот промт"></label>
+        <div class="row2">
+          <label>Теги (через запятую)<input id="pf-tags" type="text" placeholder="код, review"></label>
+          <label>Режим
+            <select id="pf-mode">
+              <option value="insert">Вставить в сообщение</option>
+              <option value="system">Системный промт чата</option>
+            </select>
+          </label>
+        </div>
+        <label>Текст промта (переменные вида <code>{{язык}}</code>)
+          <textarea id="pf-body" rows="12" spellcheck="false"></textarea>
+        </label>
+        <input id="pf-original" type="hidden">
+      </div>
+      <div class="modal-foot">
+        <button id="pf-cancel" class="btn-ghost">Отмена</button>
+        <button id="pf-save" class="btn-primary">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Настройки -->
+  <div id="settings-panel" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2>Настройки</h2>
+        <button class="icon-btn" data-close="settings-panel">✕</button>
+      </div>
+      <div class="modal-body" id="settings-body"></div>
+      <div class="modal-foot">
+        <button id="check-balance" class="btn-ghost">Проверить ключ, баланс и модели</button>
+        <span class="spacer"></span>
+        <button id="settings-reset" class="btn-ghost">Сбросить</button>
+        <button id="settings-save" class="btn-primary">Сохранить</button>
+        <button class="btn-ghost" data-close="settings-panel">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Параметры чата -->
+  <div id="chat-settings-panel" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Параметры чата</h2>
+        <button class="icon-btn" data-close="chat-settings-panel">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>Название<input id="cs-title" type="text" maxlength="200" placeholder="Новый чат"></label>
+        <label>Системный промт
+          <textarea id="cs-system" rows="5" spellcheck="false"
+                    placeholder="Например: отвечай кратко и по делу"></textarea>
+        </label>
+        <div class="row2">
+          <label>Папка<select id="cs-folder"></select></label>
+          <label>Модель<select id="cs-model"></select></label>
+        </div>
+        <div class="row3">
+          <label>DeepThink
+            <select id="cs-thinking">
+              <option value="1">включён</option>
+              <option value="0">выключен</option>
+            </select>
+          </label>
+          <label>Глубина
+            <select id="cs-effort">
+              <option value="low">low</option>
+              <option value="high">high</option>
+              <option value="max">max</option>
+            </select>
+          </label>
+          <label>Max tokens
+            <input id="cs-max-tokens" type="number" min="1" max="393216" placeholder="по умолчанию">
+          </label>
+        </div>
+        <div class="row2">
+          <label>Temperature (0–2)
+            <input id="cs-temperature" type="number" step="0.1" min="0" max="2" placeholder="не задано">
+          </label>
+          <label>top_p (0–1)
+            <input id="cs-top-p" type="number" step="0.05" min="0" max="1" placeholder="не задано">
+          </label>
+        </div>
+        <div class="check-row">
+          <label class="check"><input type="checkbox" id="cs-web-search"> Веб-поиск</label>
+          <label class="check"><input type="checkbox" id="cs-read-url"> Читать ссылки</label>
+          <label class="check"><input type="checkbox" id="cs-pinned"> Закрепить</label>
+          <label class="check"><input type="checkbox" id="cs-archived"> В архив</label>
+        </div>
+        <p class="muted" id="cs-note"></p>
+      </div>
+      <div class="modal-foot">
+        <button id="cs-new-folder" class="btn-ghost">+ Папка</button>
+        <span class="spacer"></span>
+        <button class="btn-ghost" data-close="chat-settings-panel">Отмена</button>
+        <button id="cs-save" class="btn-primary">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.5/dist/purify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script src="/static/app.js"></script>
+
+</div>
+</body>
+</html>

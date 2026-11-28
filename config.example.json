@@ -1,0 +1,36 @@
+{
+  "host": "127.0.0.1",
+  "port": 8000,
+  "auto_open_browser": true,
+  "theme": "dark",
+  "lang": "ru",
+  "send_on_enter": true,
+  "model_default": "deepseek-flash",
+  "models": ["deepseek-flash", "deepseek-v4-pro"],
+  "model_capabilities": {
+    "deepseek-flash": {"tools": true, "title": true, "vision": true},
+    "deepseek-v4-pro": {"tools": false, "title": false, "vision": false}
+  },
+  "max_context_chars": 400000,
+  "max_output_tokens": 16384,
+  "request_timeout_sec": 600,
+  "vision_detail": "auto",
+  "defaults": {
+    "thinking": true,
+    "reasoning_effort": "high",
+    "web_search": false,
+    "read_url": true,
+    "temperature": null,
+    "top_p": null,
+    "max_tokens": null
+  },
+  "pricing": {
+    "peak_multiplier": 2.0,
+    "peak_windows": [[1, 4], [6, 10]],
+    "weekdays_only": true,
+    "prices": {
+      "deepseek-flash": {"hit": 0.003, "miss": 0.15, "out": 0.6},
+      "deepseek-v4-pro": {"hit": 0.022, "miss": 0.66, "out": 1.98}
+    }
+  }
+}
